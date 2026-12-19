@@ -1,0 +1,157 @@
+<%- include('partials/header') %>
+
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Autonomous SRE Control Plane & Incident War Room</h1>
+    <p class="page-subtitle">Real-time Kubernetes telemetry, dependency blast radius, Gemini root-cause analysis, and human-in-the-loop remediation</p>
+  </div>
+  <div class="action-row">
+    <button class="btn btn-danger" onclick="simulateIncident('CrashLoopBackOff')">Simulate CrashLoopBackOff</button>
+    <button class="btn btn-danger" onclick="simulateIncident('OOMKilled')">Simulate OOMKilled</button>
+    <button class="btn btn-ghost" onclick="simulateIncident('HighAPILatency')">Simulate Latency Spike</button>
+    <a class="btn btn-primary" href="<%= grafanaUrl %>" target="_blank" style="text-decoration:none;">Open Grafana</a>
+  </div>
+</div>
+
+<section class="kpi-grid">
+  <div class="card">
+    <div class="kpi-label">Mean Time To Detect (MTTD)</div>
+    <div class="kpi-value" style="color: var(--accent-green);"><%= summary.mttd_seconds %>s</div>
+    <div class="kpi-sub">Prometheus + Alertmanager webhook</div>
+  </div>
+  <div class="card">
+    <div class="kpi-label">Mean Time To Resolve (MTTR)</div>
+    <div class="kpi-value" style="color: var(--accent-cyan);"><%= Math.round((summary.mttr_seconds || 142) / 60 * 10) / 10 %>m</div>
+    <div class="kpi-sub">Automated RCA + verified recovery</div>
+  </div>
+  <div class="card">
+    <div class="kpi-label">Average AI Confidence</div>
+    <div class="kpi-value" style="color: var(--accent-amber);"><%= Math.round((summary.avg_confidence || 0.91) * 100) %>%</div>
+    <div class="kpi-sub">Evidence-grounded Gemini diagnosis</div>
+  </div>
+  <div class="card">
+    <div class="kpi-label">Pending Human Approvals</div>
+    <div class="kpi-value" style="color: var(--accent-purple);"><%= summary.pending_approvals || 0 %></div>
+    <div class="kpi-sub"><%= summary.resolved_incidents || 0 %> resolved · <%= summary.total_incidents || 0 %> total</div>
+  </div>
+</section>
+
+<div class="grid-2">
+  <section class="card">
+    <div class="section-title">
+      <span>Live Incident Triage & Remediation Proposals</span>
+      <span class="badge badge-cyan">Human-in-the-Loop</span>
+    </div>
+
+    <% if (!incidents || incidents.length === 0) { %>
+      <div class="incident-card">
+        <p style="color: var(--text-muted);">No active incidents. Trigger a simulation above or push a faulty deployment to see LangGraph + Gemini investigate logs, metrics, events, and Git diffs.</p>
+      </div>
+    <% } %>
+
+    <% incidents.forEach(function(inc) { %>
+      <div class="incident-card">
+        <div class="incident-header">
+          <div>
+            <strong><%= inc.id %></strong> · <span><%= inc.alert_name %></span>
+            <span class="badge <%= inc.severity === 'critical' ? 'badge-red' : 'badge-amber' %>"><%= inc.severity %></span>
+          </div>
+          <span class="badge <%= inc.status === 'resolved' ? 'badge-green' : (inc.status === 'pending_approval' ? 'badge-purple' : 'badge-cyan') %>">
+            <%= inc.status %>
+          </span>
+        </div>
+        <div style="font-size:0.86rem; color: var(--text-muted); margin-bottom:6px;">
+          Target: <code><%= inc.namespace %>/<%= inc.workload %></code> · Confidence: <strong><%= Math.round((inc.confidence || 0.85) * 100) %>%</strong>
+        </div>
+        <div style="font-size:0.9rem; margin-bottom:8px;">
+          <strong>Root Cause:</strong> <%= inc.root_cause %>
+        </div>
+        <div class="evidence-box"><%= (inc.evidence || []).join('\n') %></div>
+        <div style="font-size:0.88rem; margin-bottom:8px;">
+          <strong>Recommended Action:</strong> <code><%= inc.proposed_action %></code> — <%= inc.remediation_rationale %>
+        </div>
+        <% if (inc.verification_result) { %>
+          <div style="font-size:0.84rem; color: var(--accent-green);">
+            <strong>Verification:</strong> <%= inc.verification_result %>
+          </div>
+        <% } %>
+        <% if (inc.status === 'pending_approval') { %>
+          <div class="action-row">
+            <button class="btn btn-success" onclick="decideIncident('<%= inc.id %>', 'approve')">Approve & Execute Remediation</button>
+            <button class="btn btn-danger" onclick="decideIncident('<%= inc.id %>', 'reject')">Reject</button>
+          </div>
+        <% } %>
+      </div>
+    <% }) %>
+  </section>
+
+  <section class="card">
+    <div class="section-title">
+      <span>Service Dependency Map & Blast Radius</span>
+      <span class="badge badge-green">Live Topology</span>
+    </div>
+    <div class="topology-grid">
+      <% (topology.nodes || []).forEach(function(node) { %>
+        <div class="topo-node <%= node.status %>">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <strong style="font-size:0.88rem;"><%= node.id %></strong>
+            <span class="badge <%= node.status === 'healthy' ? 'badge-green' : (node.status === 'degraded' ? 'badge-amber' : 'badge-red') %>"><%= node.status %></span>
+          </div>
+          <span style="font-size:0.78rem; color:var(--text-muted);"><%= node.layer %></span>
+          <span style="font-size:0.78rem; color:var(--accent-cyan);">Blast radius: <%= node.blast_radius %></span>
+        </div>
+      <% }) %>
+    </div>
+
+    <hr style="border-color: var(--border-subtle); margin: 18px 0;" />
+
+    <div class="section-title">
+      <span>Live Chaos Injection (Workload Pods)</span>
+      <span class="badge badge-amber">Demo Controls</span>
+    </div>
+    <p style="font-size:0.84rem; color: var(--text-muted); margin-bottom:10px;">
+      Trigger real faults on running microservices to generate Prometheus alerts & HPA scaling:
+    </p>
+    <div class="action-row">
+      <button class="btn btn-danger" onclick="triggerChaos('inventory-service', 'cpu-spike')">CPU Spike (HPA Scale)</button>
+      <button class="btn btn-danger" onclick="triggerChaos('inventory-service', 'memory-spike')">Memory Leak</button>
+      <button class="btn btn-ghost" onclick="triggerChaos('inventory-service', 'latency', {latency_ms: 1800, force_500: false})">Inject 1.8s Latency</button>
+      <button class="btn btn-success" onclick="triggerChaos('inventory-service', 'reset')">Reset Faults</button>
+    </div>
+    <div id="chaos-feedback" style="margin-top:10px; font-size:0.82rem; color: var(--accent-cyan);"></div>
+  </section>
+</div>
+
+<script>
+async function simulateIncident(alertType) {
+  const res = await fetch('/api/proxy/agent/simulate-incident', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ alert_type: alertType })
+  });
+  if (res.ok) window.location.reload();
+}
+
+async function decideIncident(id, decision) {
+  const res = await fetch(`/api/proxy/agent/incidents/${encodeURIComponent(id)}/${decision}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ approved_by: 'sre-lead@kubesentinel.ai' })
+  });
+  if (res.ok) window.location.reload();
+}
+
+async function triggerChaos(service, action, payload = {}) {
+  const el = document.getElementById('chaos-feedback');
+  el.textContent = `Sending ${action} to ${service}...`;
+  const res = await fetch(`/api/proxy/chaos/${service}/${action}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+  const data = await res.json();
+  el.textContent = JSON.stringify(data);
+}
+</script>
+
+<%- include('partials/footer') %>

@@ -1,0 +1,8 @@
+project_id          = "gen-lang-client-0162269536"
+region              = "asia-south2"
+zone                = "asia-south2-a"
+regional_cluster    = false
+machine_type        = "e2-standard-4"
+enable_cloud_nat    = true
+enable_managed_data = true
+billing_account_id  = ""

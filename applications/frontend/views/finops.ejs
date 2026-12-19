@@ -1,0 +1,74 @@
+<%- include('partials/header') %>
+
+<div class="page-header">
+  <div>
+    <h1 class="page-title">AI FinOps & GCP Budget Intelligence</h1>
+    <p class="page-subtitle">Kubernetes request-vs-usage rightsizing, idle resource detection, BigQuery billing analysis, and ₹28,000 trial budget guardrails</p>
+  </div>
+</div>
+
+<section class="kpi-grid">
+  <div class="card">
+    <div class="kpi-label">Maximum Trial Ceiling</div>
+    <div class="kpi-value">₹<%= (finops.budget_inr || 28000).toLocaleString() %></div>
+    <div class="kpi-sub">Hard budget alert thresholds at 50%, 80%, 95%</div>
+  </div>
+  <div class="card">
+    <div class="kpi-label">Projected Sprint Spend</div>
+    <div class="kpi-value" style="color: var(--accent-cyan);">₹<%= (finops.projected_spend_inr || 16400).toLocaleString() %></div>
+    <div class="progress-bar">
+      <div class="progress-fill" style="width:<%= Math.min(100, Math.round(((finops.projected_spend_inr || 16400) / (finops.budget_inr || 28000)) * 100)) %>%"></div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="kpi-label">AI-Identified Monthly Savings</div>
+    <div class="kpi-value" style="color: var(--accent-green);">₹<%= (finops.estimated_monthly_savings_inr || 4850).toLocaleString() %></div>
+    <div class="kpi-sub">Via K8s rightsizing & non-prod auto-teardown</div>
+  </div>
+</section>
+
+<div class="grid-2">
+  <section class="card">
+    <div class="section-title">
+      <span>Kubernetes & GCP Rightsizing Recommendations</span>
+      <span class="badge badge-cyan">Review Required</span>
+    </div>
+    <% (finops.recommendations || []).forEach(function(rec) { %>
+      <div class="incident-card">
+        <div class="incident-header">
+          <strong><%= rec.resource %></strong>
+          <span class="badge badge-green">Save ~₹<%= rec.monthly_savings_inr %>/mo</span>
+        </div>
+        <p style="font-size:0.88rem; margin-bottom:8px;"><%= rec.finding %></p>
+        <div class="evidence-box"><%= rec.suggested_patch %></div>
+      </div>
+    <% }) %>
+  </section>
+
+  <section class="card">
+    <div class="section-title">
+      <span>Budget Allocation Plan (asia-south2 Delhi)</span>
+      <span class="badge badge-amber">Cost Guardrail</span>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>Category</th>
+          <th>Allocation</th>
+          <th>Notes</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% (finops.allocations || []).forEach(function(a) { %>
+          <tr>
+            <td><strong><%= a.category %></strong></td>
+            <td>₹<%= a.amount_inr.toLocaleString() %></td>
+            <td style="color:var(--text-muted);"><%= a.notes %></td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </section>
+</div>
+
+<%- include('partials/footer') %>

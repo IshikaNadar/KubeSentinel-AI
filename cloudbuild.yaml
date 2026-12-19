@@ -1,0 +1,44 @@
+# Cloud Build pipeline to build and push all 5 KubeSentinel AI images without local Docker.
+# Run with:
+#   gcloud.cmd builds submit --config cloudbuild.yaml --project gen-lang-client-0162269536 .
+
+substitutions:
+  _REGION: asia-south2
+  _REPO: kubesentinel-dev
+  _TAG: v1.2.0
+
+steps:
+  - id: build-frontend
+    name: gcr.io/cloud-builders/docker
+    args: ["build", "-t", "${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/frontend:${_TAG}", "./applications/frontend"]
+    waitFor: ["-"]
+
+  - id: build-user-service
+    name: gcr.io/cloud-builders/docker
+    args: ["build", "-t", "${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/user-service:${_TAG}", "./applications/user-service"]
+    waitFor: ["-"]
+
+  - id: build-order-service
+    name: gcr.io/cloud-builders/docker
+    args: ["build", "-t", "${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/order-service:${_TAG}", "./applications/order-service"]
+    waitFor: ["-"]
+
+  - id: build-inventory-service
+    name: gcr.io/cloud-builders/docker
+    args: ["build", "-t", "${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/inventory-service:${_TAG}", "./applications/inventory-service"]
+    waitFor: ["-"]
+
+  - id: build-ai-agent
+    name: gcr.io/cloud-builders/docker
+    args: ["build", "-t", "${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/ai-agent:${_TAG}", "./ai-agent"]
+    waitFor: ["-"]
+
+images:
+  - "${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/frontend:${_TAG}"
+  - "${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/user-service:${_TAG}"
+  - "${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/order-service:${_TAG}"
+  - "${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/inventory-service:${_TAG}"
+  - "${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/ai-agent:${_TAG}"
+
+options:
+  logging: CLOUD_LOGGING_ONLY

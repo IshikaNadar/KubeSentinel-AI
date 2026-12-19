@@ -1,0 +1,40 @@
+groups:
+  - name: kubesentinel.app.alerts
+    rules:
+      - alert: ApplicationUnavailable
+        expr: up{job=~"frontend|user-service|order-service|inventory-service"} == 0
+        for: 20s
+        labels:
+          severity: critical
+          namespace: prod
+        annotations:
+          summary: "Service {{ $labels.job }} is unreachable"
+          description: "Prometheus failed to scrape {{ $labels.job }} for 20 seconds."
+
+      - alert: HighAPILatency
+        expr: histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket[1m])) by (le, service)) > 1.0
+        for: 30s
+        labels:
+          severity: warning
+          namespace: prod
+        annotations:
+          summary: "High p95 API latency (>1.0s) on {{ $labels.service }}"
+
+      - alert: High5xxErrorRate
+        expr: sum(rate(http_requests_total{status=~"5.."}[1m])) by (service) > 0.1
+        for: 30s
+        labels:
+          severity: critical
+          namespace: prod
+        annotations:
+          summary: "Elevated 5xx error rate detected on {{ $labels.service }}"
+
+      - alert: ChaosFaultActive
+        expr: inventory_chaos_active > 0
+        for: 15s
+        labels:
+          severity: warning
+          namespace: prod
+          service: inventory-service
+        annotations:
+          summary: "Active fault condition ({{ $labels.mode }}) on inventory-service"

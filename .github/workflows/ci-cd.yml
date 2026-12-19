@@ -1,0 +1,113 @@
+name: KubeSentinel CI/CD (Test, Trivy Scan, Artifact Registry, GitOps)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "applications/**"
+      - "ai-agent/**"
+  pull_request:
+    branches: [main]
+
+env:
+  GCP_REGION: asia-south2
+  GAR_REPOSITORY: kubesentinel-dev
+
+jobs:
+  test-services:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Test Node.js Microservices & Frontend
+        run: |
+          for svc in frontend user-service order-service; do
+            echo "Testing $svc"
+            cd applications/$svc
+            npm ci
+            npm test
+            cd ../..
+          done
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Test Python Inventory Service & AI SRE Agent
+        run: |
+          pip install -r applications/inventory-service/requirements.txt
+          PYTHONPATH=applications/inventory-service pytest applications/inventory-service/tests
+          pip install -r ai-agent/requirements.txt
+          PYTHONPATH=ai-agent pytest ai-agent/tests
+
+  build-scan-push:
+    needs: test-services
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+    strategy:
+      matrix:
+        include:
+          - name: frontend
+            context: applications/frontend
+          - name: user-service
+            context: applications/user-service
+          - name: order-service
+            context: applications/order-service
+          - name: inventory-service
+            context: applications/inventory-service
+          - name: ai-agent
+            context: ai-agent
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build Docker Image
+        run: |
+          docker build -t kubesentinel/${{ matrix.name }}:${{ github.sha }} ./${{ matrix.context }}
+
+      - name: Run Trivy Vulnerability Scanner
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: kubesentinel/${{ matrix.name }}:${{ github.sha }}
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          severity: CRITICAL
+
+      - name: Authenticate to GCP (Workload Identity Federation)
+        if: vars.GCP_WORKLOAD_IDENTITY_PROVIDER != ''
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOYER_SA }}
+
+      - name: Configure Docker for Artifact Registry & Push
+        if: vars.GCP_PROJECT_ID != ''
+        run: |
+          gcloud auth configure-docker ${{ env.GCP_REGION }}-docker.pkg.dev --quiet
+          IMAGE="${{ env.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ env.GAR_REPOSITORY }}/${{ matrix.name }}:${{ github.sha }}"
+          docker tag kubesentinel/${{ matrix.name }}:${{ github.sha }} "$IMAGE"
+          docker push "$IMAGE"
+
+  update-gitops-manifests:
+    needs: build-scan-push
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.GCP_PROJECT_ID != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Update Kustomize Image Tags (Argo CD Syncs Cluster)
+        run: |
+          # Note: Never run kubectl apply directly in CI — Argo CD reconciles Git -> GKE.
+          sed -i "s|newTag: .*|newTag: ${{ github.sha }}|g" kubernetes/overlays/dev/kustomization.yaml
+          git config user.name "kubesentinel-ci-bot"
+          git config user.email "ci-bot@kubesentinel.ai"
+          git commit -am "chore(gitops): bump dev image tags to ${{ github.sha }}" || exit 0
+          git push

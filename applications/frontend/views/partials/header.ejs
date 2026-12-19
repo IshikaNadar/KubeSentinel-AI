@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KubeSentinel AI — Autonomous Kubernetes SRE & FinOps Platform</title>
+  <link rel="stylesheet" href="/public/css/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-badge">KS</span>
+      <span>KubeSentinel AI</span>
+    </div>
+    <nav class="nav-links">
+      <a href="/" class="<%= page === 'dashboard' ? 'active' : '' %>">SRE Control Plane</a>
+      <a href="/shop" class="<%= page === 'shop' ? 'active' : '' %>">Storefront Workload</a>
+      <a href="/finops" class="<%= page === 'finops' ? 'active' : '' %>">AI FinOps</a>
+      <a href="/audit" class="<%= page === 'audit' ? 'active' : '' %>">Audit & Drift</a>
+    </nav>
+    <div class="status-pill">
+      <span class="pulse-dot"></span>
+      <span>LangGraph + Gemini Active</span>
+    </div>
+  </header>
+  <main class="container">

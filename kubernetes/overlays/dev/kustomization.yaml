@@ -1,0 +1,34 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: dev
+
+resources:
+  - ../../base
+  - ../../monitoring/dev-monitoring.yaml
+
+images:
+  - name: kubesentinel/frontend
+    newName: asia-south2-docker.pkg.dev/gen-lang-client-0162269536/kubesentinel-dev/frontend
+    newTag: v1.2.0
+  - name: kubesentinel/user-service
+    newName: asia-south2-docker.pkg.dev/gen-lang-client-0162269536/kubesentinel-dev/user-service
+    newTag: v1.2.0
+  - name: kubesentinel/order-service
+    newName: asia-south2-docker.pkg.dev/gen-lang-client-0162269536/kubesentinel-dev/order-service
+    newTag: v1.2.0
+  - name: kubesentinel/inventory-service
+    newName: asia-south2-docker.pkg.dev/gen-lang-client-0162269536/kubesentinel-dev/inventory-service
+    newTag: v1.2.0
+  - name: kubesentinel/ai-agent
+    newName: asia-south2-docker.pkg.dev/gen-lang-client-0162269536/kubesentinel-dev/ai-agent
+    newTag: v1.2.0
+
+replicas:
+  - name: frontend
+    count: 1
+  - name: user-service
+    count: 1
+  - name: order-service
+    count: 1
+  - name: inventory-service
+    count: 1

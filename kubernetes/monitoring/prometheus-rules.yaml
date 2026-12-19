@@ -1,0 +1,59 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: kubesentinel-sre-alerts
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: kubesentinel.kubernetes.rules
+      rules:
+        - alert: CrashLoopBackOff
+          expr: max_over_time(kube_pod_container_status_waiting_reason{reason="CrashLoopBackOff",namespace=~"dev|prod"}[5m]) == 1
+          for: 30s
+          labels: { severity: critical }
+          annotations:
+            summary: "Pod {{ $labels.pod }} is in CrashLoopBackOff in {{ $labels.namespace }}"
+
+        - alert: OOMKilled
+          expr: max_over_time(kube_pod_container_status_last_terminated_reason{reason="OOMKilled",namespace=~"dev|prod"}[5m]) == 1
+          for: 15s
+          labels: { severity: critical }
+          annotations:
+            summary: "Container {{ $labels.container }} in {{ $labels.pod }} was OOMKilled"
+
+        - alert: HighCPU
+          expr: sum(rate(container_cpu_usage_seconds_total{namespace=~"dev|prod",container!=""}[3m])) by (pod, namespace) / sum(kube_pod_container_resource_limits{resource="cpu",namespace=~"dev|prod"}) by (pod, namespace) > 0.85
+          for: 2m
+          labels: { severity: warning }
+          annotations:
+            summary: "High CPU (>85% limit) on {{ $labels.pod }}"
+
+        - alert: HighMemory
+          expr: sum(container_memory_working_set_bytes{namespace=~"dev|prod",container!=""}) by (pod, namespace) / sum(kube_pod_container_resource_limits{resource="memory",namespace=~"dev|prod"}) by (pod, namespace) > 0.85
+          for: 2m
+          labels: { severity: warning }
+          annotations:
+            summary: "High Memory (>85% limit) on {{ $labels.pod }}"
+
+        - alert: ApplicationUnavailable
+          expr: up{job=~".*kubesentinel.*|.*inventory.*|.*order.*|.*user.*|.*frontend.*"} == 0
+          for: 30s
+          labels: { severity: critical }
+          annotations:
+            summary: "Service {{ $labels.job }} target is down"
+
+        - alert: HighAPILatency
+          expr: histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket[2m])) by (le, service)) > 1.0
+          for: 1m
+          labels: { severity: warning }
+          annotations:
+            summary: "p95 API latency > 1.0s on {{ $labels.service }}"
+
+        - alert: DeploymentFailure
+          expr: kube_deployment_status_replicas_unavailable{namespace=~"dev|prod"} > 0
+          for: 2m
+          labels: { severity: critical }
+          annotations:
+            summary: "Deployment {{ $labels.deployment }} has unavailable replicas"

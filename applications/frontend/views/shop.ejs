@@ -1,0 +1,99 @@
+<%- include('partials/header') %>
+
+<div class="page-header">
+  <div>
+    <h1 class="page-title">CloudOps Storefront & Order Workload</h1>
+    <p class="page-subtitle">Production-style polyglot microservices workload (EJS Frontend → Node.js Order Service → Python FastAPI Inventory Service → PostgreSQL & Redis)</p>
+  </div>
+  <span class="badge badge-cyan">Inventory Cache Source: <%= inventorySource %></span>
+</div>
+
+<div class="grid-2">
+  <section class="card">
+    <div class="section-title">
+      <span>Available Platform SKUs</span>
+      <span class="badge badge-green">Live Inventory</span>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>SKU</th>
+          <th>Product</th>
+          <th>Stock</th>
+          <th>Price</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% inventory.forEach(function(item) { %>
+          <tr>
+            <td><code><%= item.sku %></code></td>
+            <td><%= item.name %></td>
+            <td><%= item.stock %></td>
+            <td>$<%= Number(item.unit_price).toFixed(2) %></td>
+            <td>
+              <button class="btn btn-primary" onclick="placeOrder('<%= item.sku %>')">Order 1</button>
+            </td>
+          </tr>
+        <% }) %>
+        <% if (inventory.length === 0) { %>
+          <tr><td colspan="5" style="color:var(--text-muted);">Inventory service unavailable. Start Docker Compose or Kubernetes services.</td></tr>
+        <% } %>
+      </tbody>
+    </table>
+    <div id="order-msg" style="margin-top:12px; font-size:0.86rem; color: var(--accent-cyan);"></div>
+  </section>
+
+  <section class="card">
+    <div class="section-title">
+      <span>Recent Orders</span>
+      <span class="badge badge-purple">PostgreSQL + Redis</span>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>Order ID</th>
+          <th>SKU</th>
+          <th>Qty</th>
+          <th>Total</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% orders.forEach(function(o) { %>
+          <tr>
+            <td>#<%= o.id %></td>
+            <td><code><%= o.sku %></code></td>
+            <td><%= o.quantity %></td>
+            <td>$<%= Number(o.total_amount).toFixed(2) %></td>
+            <td><span class="badge badge-green"><%= o.status %></span></td>
+          </tr>
+        <% }) %>
+        <% if (orders.length === 0) { %>
+          <tr><td colspan="5" style="color:var(--text-muted);">No orders placed yet.</td></tr>
+        <% } %>
+      </tbody>
+    </table>
+  </section>
+</div>
+
+<script>
+async function placeOrder(sku) {
+  const msg = document.getElementById('order-msg');
+  msg.textContent = `Submitting order for ${sku}...`;
+  const res = await fetch('/api/proxy/orders', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ userId: 1, sku, quantity: 1 })
+  });
+  const data = await res.json();
+  if (res.ok) {
+    window.location.reload();
+  } else {
+    msg.style.color = '#ef4444';
+    msg.textContent = `Order failed: ${data.error || JSON.stringify(data)}`;
+  }
+}
+</script>
+
+<%- include('partials/footer') %>

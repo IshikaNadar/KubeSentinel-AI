@@ -1,0 +1,138 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-kubesentinel}
+      POSTGRES_USER: ${POSTGRES_USER:-kubesentinel}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-kubesentinel_dev_pass}
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-kubesentinel} -d ${POSTGRES_DB:-kubesentinel}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  user-service:
+    build: ./applications/user-service
+    environment:
+      PORT: "3001"
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: ${POSTGRES_DB:-kubesentinel}
+      POSTGRES_USER: ${POSTGRES_USER:-kubesentinel}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-kubesentinel_dev_pass}
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET:-kubesentinel_local_jwt_secret}
+    ports:
+      - "3001:3001"
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  inventory-service:
+    build: ./applications/inventory-service
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: ${POSTGRES_DB:-kubesentinel}
+      POSTGRES_USER: ${POSTGRES_USER:-kubesentinel}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-kubesentinel_dev_pass}
+      REDIS_URL: redis://redis:6379
+    ports:
+      - "8001:8001"
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  order-service:
+    build: ./applications/order-service
+    environment:
+      PORT: "3002"
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: ${POSTGRES_DB:-kubesentinel}
+      POSTGRES_USER: ${POSTGRES_USER:-kubesentinel}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-kubesentinel_dev_pass}
+      REDIS_URL: redis://redis:6379
+      INVENTORY_SERVICE_URL: http://inventory-service:8001
+    ports:
+      - "3002:3002"
+    depends_on:
+      postgres: { condition: service_healthy }
+      inventory-service: { condition: service_started }
+
+  ai-agent:
+    build: ./ai-agent
+    environment:
+      GCP_PROJECT_ID: ${GCP_PROJECT_ID:-}
+      GCP_REGION: ${GCP_REGION:-asia-south2}
+      VERTEX_AI_LOCATION: ${VERTEX_AI_LOCATION:-asia-south1}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.0-flash}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      GITHUB_REPO: ${GITHUB_REPO:-your-org/kubesentinel-ai}
+      PROMETHEUS_URL: http://prometheus:9090
+      INVENTORY_SERVICE_URL: http://inventory-service:8001
+      ORDER_SERVICE_URL: http://order-service:3002
+      USER_SERVICE_URL: http://user-service:3001
+      FRONTEND_URL: http://frontend:3000
+      REMEDIATION_REQUIRE_APPROVAL: ${REMEDIATION_REQUIRE_APPROVAL:-true}
+      ALLOWED_NAMESPACES: ${ALLOWED_NAMESPACES:-dev,prod,default}
+    ports:
+      - "8000:8000"
+
+  frontend:
+    build: ./applications/frontend
+    environment:
+      PORT: "3000"
+      USER_SERVICE_URL: http://user-service:3001
+      ORDER_SERVICE_URL: http://order-service:3002
+      INVENTORY_SERVICE_URL: http://inventory-service:8001
+      AI_AGENT_URL: http://ai-agent:8000
+      GRAFANA_PUBLIC_URL: http://localhost:3030
+    ports:
+      - "3000:3000"
+    depends_on:
+      - ai-agent
+      - user-service
+      - order-service
+      - inventory-service
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    volumes:
+      - ./observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./observability/prometheus/alert_rules.yml:/etc/prometheus/alert_rules.yml:ro
+    ports:
+      - "9090:9090"
+
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    volumes:
+      - ./observability/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+    ports:
+      - "9093:9093"
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: kubesentinel
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "3030:3000"
+    depends_on:
+      - prometheus

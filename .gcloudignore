@@ -1,0 +1,15 @@
+.git
+.gitignore
+.terraform/
+**/.terraform/
+*.tfstate*
+*.tfplan
+node_modules/
+**/node_modules/
+__pycache__/
+**/__pycache__/
+.venv/
+docs/
+infrastructure/
+argocd/
+observability/

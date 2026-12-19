@@ -1,0 +1,42 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: prod
+
+resources:
+  - ../../base
+
+patches:
+  - target:
+      kind: ServiceAccount
+      name: kubesentinel-agent-sa
+    patch: |-
+      - op: replace
+        path: /metadata/annotations/iam.gke.io~1gcp-service-account
+        value: ks-prod-ai-agent@gen-lang-client-0162269536.iam.gserviceaccount.com
+
+images:
+  - name: kubesentinel/frontend
+    newName: asia-south2-docker.pkg.dev/gen-lang-client-0162269536/kubesentinel-prod/frontend
+    newTag: v1.2.0
+  - name: kubesentinel/user-service
+    newName: asia-south2-docker.pkg.dev/gen-lang-client-0162269536/kubesentinel-prod/user-service
+    newTag: v1.2.0
+  - name: kubesentinel/order-service
+    newName: asia-south2-docker.pkg.dev/gen-lang-client-0162269536/kubesentinel-prod/order-service
+    newTag: v1.2.0
+  - name: kubesentinel/inventory-service
+    newName: asia-south2-docker.pkg.dev/gen-lang-client-0162269536/kubesentinel-prod/inventory-service
+    newTag: v1.2.0
+  - name: kubesentinel/ai-agent
+    newName: asia-south2-docker.pkg.dev/gen-lang-client-0162269536/kubesentinel-prod/ai-agent
+    newTag: v1.2.0
+
+replicas:
+  - name: frontend
+    count: 2
+  - name: user-service
+    count: 2
+  - name: order-service
+    count: 2
+  - name: inventory-service
+    count: 2

@@ -1,0 +1,95 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: kubesentinel-config
+data:
+  POSTGRES_HOST: "postgres"
+  POSTGRES_PORT: "5432"
+  POSTGRES_DB: "kubesentinel"
+  POSTGRES_USER: "kubesentinel"
+  REDIS_HOST: "redis"
+  REDIS_PORT: "6379"
+  USER_SERVICE_URL: "http://user-service:3001"
+  ORDER_SERVICE_URL: "http://order-service:3002"
+  INVENTORY_SERVICE_URL: "http://inventory-service:8001"
+  AI_AGENT_URL: "http://ai-agent:8000"
+  PROMETHEUS_URL: "http://prometheus:9090"
+  GCP_PROJECT_ID: "gen-lang-client-0162269536"
+  GCP_REGION: "asia-south2"
+  VERTEX_AI_LOCATION: "asia-south1"
+  GEMINI_MODEL: "gemini-2.0-flash"
+  REMEDIATION_REQUIRE_APPROVAL: "true"
+  ALLOWED_NAMESPACES: "dev,prod"
+  MAX_REPLICAS_LIMIT: "10"
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: kubesentinel-secrets
+type: Opaque
+stringData:
+  POSTGRES_PASSWORD: "kubesentinel_k8s_change_me"
+  JWT_SECRET: "kubesentinel_jwt_change_me"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres
+  labels: { app: postgres }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: postgres }
+  template:
+    metadata:
+      labels: { app: postgres }
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16-alpine
+          ports: [{ containerPort: 5432 }]
+          env:
+            - { name: POSTGRES_DB, value: "kubesentinel" }
+            - { name: POSTGRES_USER, value: "kubesentinel" }
+            - name: POSTGRES_PASSWORD
+              valueFrom: { secretKeyRef: { name: kubesentinel-secrets, key: POSTGRES_PASSWORD } }
+          resources:
+            requests: { cpu: "100m", memory: "256Mi" }
+            limits: { cpu: "500m", memory: "512Mi" }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+spec:
+  selector: { app: postgres }
+  ports: [{ port: 5432, targetPort: 5432 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redis
+  labels: { app: redis }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: redis }
+  template:
+    metadata:
+      labels: { app: redis }
+    spec:
+      containers:
+        - name: redis
+          image: redis:7-alpine
+          ports: [{ containerPort: 6379 }]
+          resources:
+            requests: { cpu: "50m", memory: "64Mi" }
+            limits: { cpu: "200m", memory: "128Mi" }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis
+spec:
+  selector: { app: redis }
+  ports: [{ port: 6379, targetPort: 6379 }]

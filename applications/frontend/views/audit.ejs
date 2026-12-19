@@ -1,0 +1,61 @@
+<%- include('partials/header') %>
+
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Remediation Audit Logs & Terraform Drift</h1>
+    <p class="page-subtitle">Immutable trail of every AI investigation, human approval, rollback, and infrastructure drift check</p>
+  </div>
+  <span class="badge <%= drift.status === 'in_sync' ? 'badge-green' : 'badge-amber' %>">Terraform Drift: <%= drift.status %></span>
+</div>
+
+<div class="grid-2">
+  <section class="card">
+    <div class="section-title">
+      <span>Agent Action Audit Trail</span>
+      <span class="badge badge-cyan">Least-Privilege RBAC</span>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>Timestamp</th>
+          <th>Incident</th>
+          <th>Action</th>
+          <th>Actor</th>
+          <th>Outcome</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% logs.forEach(function(entry) { %>
+          <tr>
+            <td style="font-size:0.8rem; color:var(--text-muted);"><%= entry.timestamp %></td>
+            <td><code><%= entry.incident_id %></code></td>
+            <td><%= entry.action %></td>
+            <td><%= entry.actor %></td>
+            <td><span class="badge <%= entry.outcome === 'verified_healthy' || entry.outcome === 'approved' ? 'badge-green' : 'badge-amber' %>"><%= entry.outcome %></span></td>
+          </tr>
+        <% }) %>
+        <% if (logs.length === 0) { %>
+          <tr><td colspan="5" style="color:var(--text-muted);">No remediation actions recorded yet.</td></tr>
+        <% } %>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="card">
+    <div class="section-title">
+      <span>Terraform Drift & GitOps Status</span>
+      <span class="badge badge-purple">Argo CD + TF Plan</span>
+    </div>
+    <% (drift.resources || []).forEach(function(r) { %>
+      <div class="incident-card">
+        <div class="incident-header">
+          <code><%= r.address %></code>
+          <span class="badge <%= r.drifted ? 'badge-red' : 'badge-green' %>"><%= r.drifted ? 'DRIFT DETECTED' : 'IN SYNC' %></span>
+        </div>
+        <p style="font-size:0.85rem; color:var(--text-muted);"><%= r.detail %></p>
+      </div>
+    <% }) %>
+  </section>
+</div>
+
+<%- include('partials/footer') %>

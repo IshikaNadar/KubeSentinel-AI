@@ -1,0 +1,41 @@
+global:
+  scrape_interval: 10s
+  evaluation_interval: 10s
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]
+
+rule_files:
+  - /etc/prometheus/alert_rules.yml
+
+scrape_configs:
+  - job_name: "prometheus"
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  - job_name: "frontend"
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["frontend:3000"]
+
+  - job_name: "user-service"
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["user-service:3001"]
+
+  - job_name: "order-service"
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["order-service:3002"]
+
+  - job_name: "inventory-service"
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["inventory-service:8001"]
+
+  - job_name: "ai-agent"
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["ai-agent:8000"]

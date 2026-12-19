@@ -1,0 +1,12 @@
+fastapi==0.115.6
+uvicorn[standard]==0.32.1
+pydantic==2.10.3
+httpx==0.28.1
+kubernetes==31.0.0
+prometheus-client==0.21.1
+langgraph==0.2.59
+langchain-core==0.3.25
+langchain-google-vertexai==2.0.9
+google-cloud-bigquery==3.27.0
+PyGithub==2.5.0
+pytest==8.3.4

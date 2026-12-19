@@ -1,0 +1,63 @@
+# Least-Privilege RBAC for KubeSentinel AI Agent
+# Separation of Concerns:
+#   1. kubesentinel-reader: cluster-wide read-only observability (pods, logs, events)
+#   2. kubesentinel-remediator: namespace-scoped patch/scale ONLY in dev and prod
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: kubesentinel-agent-sa
+  annotations:
+    iam.gke.io/gcp-service-account: ks-dev-ai-agent@gen-lang-client-0162269536.iam.gserviceaccount.com
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: kubesentinel-reader
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "pods/log", "events", "services", "endpoints", "nodes"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments", "replicasets"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["autoscaling"]
+    resources: ["horizontalpodautoscalers"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: kubesentinel-reader-binding
+subjects:
+  - kind: ServiceAccount
+    name: kubesentinel-agent-sa
+    namespace: prod
+  - kind: ServiceAccount
+    name: kubesentinel-agent-sa
+    namespace: dev
+roleRef:
+  kind: ClusterRole
+  name: kubesentinel-reader
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: kubesentinel-remediator
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments", "deployments/scale"]
+    verbs: ["get", "list", "patch", "update"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: kubesentinel-remediator-binding
+subjects:
+  - kind: ServiceAccount
+    name: kubesentinel-agent-sa
+roleRef:
+  kind: Role
+  name: kubesentinel-remediator
+  apiGroup: rbac.authorization.k8s.io

@@ -1,0 +1,45 @@
+name: Terraform Validate, Plan & Drift Detection
+
+on:
+  pull_request:
+    paths:
+      - "infrastructure/terraform/**"
+  schedule:
+    # Daily drift check at 04:00 UTC (09:30 IST)
+    - cron: "0 4 * * *"
+  workflow_dispatch:
+
+jobs:
+  terraform-checks:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        env: [dev, prod]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.9.8"
+
+      - name: Terraform Format Check
+        run: terraform fmt -check -recursive infrastructure/terraform
+
+      - name: Terraform Init & Validate (${{ matrix.env }})
+        working-directory: infrastructure/terraform/environments/${{ matrix.env }}
+        run: |
+          terraform init -backend=false
+          terraform validate
+
+      - name: Terraform Drift Detection (${{ matrix.env }})
+        if: github.event_name == 'schedule' && vars.GCP_PROJECT_ID != ''
+        working-directory: infrastructure/terraform/environments/${{ matrix.env }}
+        run: |
+          set +e
+          terraform plan -detailed-exitcode -var="project_id=${{ vars.GCP_PROJECT_ID }}"
+          EXIT_CODE=$?
+          if [ $EXIT_CODE -eq 2 ]; then
+            echo "::warning::Terraform infrastructure drift detected in ${{ matrix.env }}!"
+            exit 2
+          fi
+          exit $EXIT_CODE
