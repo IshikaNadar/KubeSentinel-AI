@@ -93,13 +93,15 @@ app.get('/metrics', async (req, res) => {
 app.get('/', async (req, res) => {
   const [agentSummary, incidentsData, topologyData] = await Promise.all([
     fetchJsonSafe(`${AI_AGENT_URL}/api/dashboard/summary`, {}, {
-      mttd_seconds: 18,
-      mttr_seconds: 142,
-      avg_confidence: 0.91,
+      default_namespace: 'dev',
+      storage_mode: 'offline',
+      mttd_seconds: null,
+      mttr_seconds: null,
+      avg_confidence: null,
       total_incidents: 0,
       pending_approvals: 0,
       resolved_incidents: 0,
-      agent_mode: 'standby',
+      agent_mode: 'offline',
     }),
     fetchJsonSafe(`${AI_AGENT_URL}/api/incidents`, {}, { incidents: [] }),
     fetchJsonSafe(`${AI_AGENT_URL}/api/topology`, {}, { nodes: [], edges: [] }),
@@ -132,11 +134,16 @@ app.get('/shop', async (req, res) => {
 // 3. AI FinOps Cost Intelligence
 app.get('/finops', async (req, res) => {
   const finopsData = await fetchJsonSafe(`${AI_AGENT_URL}/api/finops/report`, {}, {
+    namespace: 'dev',
     budget_inr: 28000,
-    projected_spend_inr: 16400,
-    estimated_monthly_savings_inr: 4850,
+    actual_spend_inr: null,
+    billing_status: 'unavailable',
+    billing_detail: 'AI agent unreachable',
+    prometheus_utilization_available: false,
+    deployments_analyzed: 0,
     recommendations: [],
     allocations: [],
+    allocations_are_estimates: true,
   });
 
   res.render('finops', {
@@ -149,7 +156,7 @@ app.get('/finops', async (req, res) => {
 app.get('/audit', async (req, res) => {
   const [auditData, driftData] = await Promise.all([
     fetchJsonSafe(`${AI_AGENT_URL}/api/audit-logs`, {}, { logs: [] }),
-    fetchJsonSafe(`${AI_AGENT_URL}/api/terraform/drift`, {}, { status: 'unknown', resources: [] }),
+    fetchJsonSafe(`${AI_AGENT_URL}/api/terraform/drift`, {}, { status: 'NOT_CHECKED', detail: 'AI agent unreachable', resources: [] }),
   ]);
 
   res.render('audit', {

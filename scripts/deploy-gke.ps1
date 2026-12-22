@@ -45,8 +45,10 @@ Write-Host "=== [5/6] Connecting kubectl & Deploying KubeSentinel AI (dev) ===" 
 & gcloud.cmd container clusters get-credentials kubesentinel-dev-gke --zone $Zone --project $ProjectId
 & kubectl.exe create namespace dev --dry-run=client -o yaml | & kubectl.exe apply -f -
 & kubectl.exe apply -k (Join-Path $RepoRoot "kubernetes\overlays\dev")
+& kubectl.exe rollout restart deployment/frontend deployment/user-service deployment/order-service deployment/inventory-service deployment/ai-agent deployment/prometheus deployment/grafana -n dev
 
 Write-Host "=== [6/6] Waiting for rollouts and fetching LoadBalancer IPs ===" -ForegroundColor Cyan
 & kubectl.exe rollout status deployment/frontend -n dev --timeout=300s
 & kubectl.exe rollout status deployment/ai-agent -n dev --timeout=300s
+& kubectl.exe rollout status deployment/grafana -n dev --timeout=300s
 & kubectl.exe get pods,svc -n dev

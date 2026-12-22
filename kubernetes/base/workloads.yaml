@@ -170,6 +170,7 @@ spec:
           ports: [{ containerPort: 3000 }]
           envFrom:
             - { configMapRef: { name: kubesentinel-config } }
+            - { secretRef: { name: kubesentinel-secrets } }
           livenessProbe:
             httpGet: { path: /healthz, port: 3000 }
             initialDelaySeconds: 10
@@ -214,6 +215,7 @@ spec:
           ports: [{ containerPort: 8000 }]
           envFrom:
             - { configMapRef: { name: kubesentinel-config } }
+            - { secretRef: { name: kubesentinel-secrets } }
           livenessProbe:
             httpGet: { path: /healthz, port: 8000 }
             initialDelaySeconds: 10

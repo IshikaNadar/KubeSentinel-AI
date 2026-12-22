@@ -3,7 +3,11 @@
 <div class="page-header">
   <div>
     <h1 class="page-title">AI FinOps & GCP Budget Intelligence</h1>
-    <p class="page-subtitle">Kubernetes request-vs-usage rightsizing, idle resource detection, BigQuery billing analysis, and ₹28,000 trial budget guardrails</p>
+    <p class="page-subtitle">
+      Scope: <code>namespace=<%= finops.namespace || 'dev' %></code> ·
+      BigQuery Billing: <code><%= finops.billing_status || 'unavailable' %></code> ·
+      Prometheus Usage: <code><%= finops.prometheus_utilization_available ? 'live' : 'unavailable' %></code>
+    </p>
   </div>
 </div>
 
@@ -11,33 +15,41 @@
   <div class="card">
     <div class="kpi-label">Maximum Trial Ceiling</div>
     <div class="kpi-value">₹<%= (finops.budget_inr || 28000).toLocaleString() %></div>
-    <div class="kpi-sub">Hard budget alert thresholds at 50%, 80%, 95%</div>
+    <div class="kpi-sub">Budget limit configured in Terraform</div>
   </div>
   <div class="card">
-    <div class="kpi-label">Projected Sprint Spend</div>
-    <div class="kpi-value" style="color: var(--accent-cyan);">₹<%= (finops.projected_spend_inr || 16400).toLocaleString() %></div>
-    <div class="progress-bar">
-      <div class="progress-fill" style="width:<%= Math.min(100, Math.round(((finops.projected_spend_inr || 16400) / (finops.budget_inr || 28000)) * 100)) %>%"></div>
+    <div class="kpi-label">Actual BigQuery Billing Spend</div>
+    <div class="kpi-value" style="color: var(--accent-cyan);">
+      <%= finops.actual_spend_inr !== null && finops.actual_spend_inr !== undefined ? '₹' + finops.actual_spend_inr.toLocaleString() : 'Unavailable' %>
     </div>
+    <div class="kpi-sub"><%= finops.billing_detail || 'BigQuery billing export not configured' %></div>
   </div>
   <div class="card">
-    <div class="kpi-label">AI-Identified Monthly Savings</div>
-    <div class="kpi-value" style="color: var(--accent-green);">₹<%= (finops.estimated_monthly_savings_inr || 4850).toLocaleString() %></div>
-    <div class="kpi-sub">Via K8s rightsizing & non-prod auto-teardown</div>
+    <div class="kpi-label">Live Deployments Analyzed</div>
+    <div class="kpi-value" style="color: var(--accent-green);"><%= finops.deployments_analyzed || 0 %></div>
+    <div class="kpi-sub">Namespace: <%= finops.namespace || 'dev' %></div>
   </div>
 </section>
 
 <div class="grid-2">
   <section class="card">
     <div class="section-title">
-      <span>Kubernetes & GCP Rightsizing Recommendations</span>
-      <span class="badge badge-cyan">Review Required</span>
+      <span>Kubernetes Rightsizing Findings (Live Requests vs Usage)</span>
+      <span class="badge badge-cyan">Read-Only Advisor</span>
     </div>
+    <% if (!finops.recommendations || finops.recommendations.length === 0) { %>
+      <div class="incident-card">
+        <p style="color: var(--text-muted);">
+          No overprovisioned deployments flagged yet. Ensure Prometheus cAdvisor metrics are scraping in namespace
+          <code><%= finops.namespace || 'dev' %></code> and allow 15m of traffic data.
+        </p>
+      </div>
+    <% } %>
     <% (finops.recommendations || []).forEach(function(rec) { %>
       <div class="incident-card">
         <div class="incident-header">
           <strong><%= rec.resource %></strong>
-          <span class="badge badge-green">Save ~₹<%= rec.monthly_savings_inr %>/mo</span>
+          <span class="badge badge-green">Measured Rightsizing</span>
         </div>
         <p style="font-size:0.88rem; margin-bottom:8px;"><%= rec.finding %></p>
         <div class="evidence-box"><%= rec.suggested_patch %></div>
@@ -47,14 +59,14 @@
 
   <section class="card">
     <div class="section-title">
-      <span>Budget Allocation Plan (asia-south2 Delhi)</span>
-      <span class="badge badge-amber">Cost Guardrail</span>
+      <span>Budget Allocation Plan (Estimated Ceilings)</span>
+      <span class="badge badge-amber">Estimate Only</span>
     </div>
     <table>
       <thead>
         <tr>
           <th>Category</th>
-          <th>Allocation</th>
+          <th>Estimated Ceiling</th>
           <th>Notes</th>
         </tr>
       </thead>

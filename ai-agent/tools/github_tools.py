@@ -10,7 +10,7 @@ logger = logging.getLogger("kubesentinel.github_tools")
 
 
 def analyze_git_diff(workload: str = "inventory-service") -> Dict[str, Any]:
-    """Inspects recent commits affecting a workload via GitHub API or local fallback."""
+    """Inspects recent commits affecting a workload via GitHub API (never fabricates diffs)."""
     if settings.github_token and settings.github_repo and "your-org" not in settings.github_repo:
         try:
             from github import Github
@@ -27,26 +27,21 @@ def analyze_git_diff(workload: str = "inventory-service") -> Dict[str, Any]:
                 }
                 for c in commits
             ]
-            return {"mode": "github_api", "commits": summaries}
+            return {"available": True, "mode": "github_api", "commits": summaries}
         except Exception as exc:
             logger.warning("GitHub API diff check failed: %s", exc)
+            return {"available": False, "mode": "error", "commits": [], "error": str(exc)}
 
     return {
-        "mode": "simulation",
-        "commits": [
-            {
-                "sha": "e4a91c2b",
-                "message": f"chore({workload}): bump image tag and update POSTGRES_HOST config",
-                "author": "ci-bot",
-                "files": [f"kubernetes/overlays/prod/kustomization.yaml", f"applications/{workload}/Dockerfile"],
-                "suspicious_diff": "- POSTGRES_HOST=postgres\n+ POSTGRES_HOST=postgres-bad-host",
-            }
-        ],
+        "available": False,
+        "mode": "unconfigured",
+        "commits": [],
+        "error": "GITHUB_TOKEN not set; recent Git commits not fetched.",
     }
 
 
 def create_github_pr(title: str, body: str, branch: str, file_path: str, new_content: str) -> Dict[str, Any]:
-    """Creates a remediation Pull Request in GitHub (or returns a dry-run PR payload when offline)."""
+    """Creates a remediation Pull Request in GitHub (or returns dry-run status if token unset)."""
     if settings.github_token and settings.github_repo and "your-org" not in settings.github_repo:
         try:
             from github import Github
@@ -62,6 +57,7 @@ def create_github_pr(title: str, body: str, branch: str, file_path: str, new_con
             return {"mode": "github_api", "created": True, "pr_number": pr.number, "url": pr.html_url}
         except Exception as exc:
             logger.warning("GitHub PR creation failed: %s", exc)
+            return {"mode": "error", "created": False, "error": str(exc)}
 
     return {
         "mode": "dry_run",

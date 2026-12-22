@@ -3,16 +3,18 @@
 <div class="page-header">
   <div>
     <h1 class="page-title">Remediation Audit Logs & Terraform Drift</h1>
-    <p class="page-subtitle">Immutable trail of every AI investigation, human approval, rollback, and infrastructure drift check</p>
+    <p class="page-subtitle">PostgreSQL-backed trail of every AI investigation, human approval, rollout verification, and infrastructure drift check</p>
   </div>
-  <span class="badge <%= drift.status === 'in_sync' ? 'badge-green' : 'badge-amber' %>">Terraform Drift: <%= drift.status %></span>
+  <span class="badge <%= drift.status === 'IN_SYNC' ? 'badge-green' : (drift.status === 'DRIFT_DETECTED' ? 'badge-red' : 'badge-amber') %>">
+    Terraform Drift: <%= drift.status || 'NOT_CHECKED' %>
+  </span>
 </div>
 
 <div class="grid-2">
   <section class="card">
     <div class="section-title">
       <span>Agent Action Audit Trail</span>
-      <span class="badge badge-cyan">Least-Privilege RBAC</span>
+      <span class="badge badge-cyan">Persistent Audit</span>
     </div>
     <table>
       <thead>
@@ -31,7 +33,11 @@
             <td><code><%= entry.incident_id %></code></td>
             <td><%= entry.action %></td>
             <td><%= entry.actor %></td>
-            <td><span class="badge <%= entry.outcome === 'verified_healthy' || entry.outcome === 'approved' ? 'badge-green' : 'badge-amber' %>"><%= entry.outcome %></span></td>
+            <td>
+              <span class="badge <%= entry.outcome === 'verified_healthy' || entry.outcome === 'approved' ? 'badge-green' : (entry.outcome === 'verification_failed' || entry.outcome === 'execution_failed' ? 'badge-red' : 'badge-amber') %>">
+                <%= entry.outcome %>
+              </span>
+            </td>
           </tr>
         <% }) %>
         <% if (logs.length === 0) { %>
@@ -44,8 +50,13 @@
   <section class="card">
     <div class="section-title">
       <span>Terraform Drift & GitOps Status</span>
-      <span class="badge badge-purple">Argo CD + TF Plan</span>
+      <span class="badge badge-purple">terraform plan -refresh-only</span>
     </div>
+    <% if (drift.detail) { %>
+      <div class="incident-card">
+        <p style="font-size:0.86rem; color:var(--text-muted);"><%= drift.detail %></p>
+      </div>
+    <% } %>
     <% (drift.resources || []).forEach(function(r) { %>
       <div class="incident-card">
         <div class="incident-header">

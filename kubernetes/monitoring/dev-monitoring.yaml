@@ -1,5 +1,94 @@
-# Lightweight GKE Dev Monitoring Stack (Prometheus + Alertmanager + Grafana)
-# Deployed alongside workloads via kubernetes/overlays/dev/kustomization.yaml
+# GKE Dev Monitoring Stack: kube-state-metrics + Prometheus (with cAdvisor) + Alertmanager + Provisioned Grafana
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: kube-state-metrics
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: kube-state-metrics-dev
+rules:
+  - apiGroups: [""]
+    resources: ["configmaps", "secrets", "nodes", "pods", "services", "resourcequotas", "replicationcontrollers", "limitranges", "persistentvolumeclaims", "persistentvolumes", "namespaces", "endpoints"]
+    verbs: ["list", "watch"]
+  - apiGroups: ["apps"]
+    resources: ["statefulsets", "daemonsets", "deployments", "replicasets"]
+    verbs: ["list", "watch"]
+  - apiGroups: ["autoscaling"]
+    resources: ["horizontalpodautoscalers"]
+    verbs: ["list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: kube-state-metrics-dev-binding
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: kube-state-metrics-dev
+subjects:
+  - kind: ServiceAccount
+    name: kube-state-metrics
+    namespace: dev
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kube-state-metrics
+  labels: { app: kube-state-metrics }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: kube-state-metrics } }
+  template:
+    metadata: { labels: { app: kube-state-metrics } }
+    spec:
+      serviceAccountName: kube-state-metrics
+      containers:
+        - name: kube-state-metrics
+          image: registry.k8s.io/kube-state-metrics/kube-state-metrics:v2.13.0
+          ports: [{ containerPort: 8080, name: http-metrics }]
+          resources:
+            requests: { cpu: "50m", memory: "96Mi" }
+            limits: { cpu: "150m", memory: "192Mi" }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kube-state-metrics
+spec:
+  selector: { app: kube-state-metrics }
+  ports: [{ port: 8080, targetPort: 8080 }]
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: prometheus-dev
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: prometheus-dev-reader
+rules:
+  - apiGroups: [""]
+    resources: ["nodes", "nodes/proxy", "nodes/metrics", "services", "endpoints", "pods"]
+    verbs: ["get", "list", "watch"]
+  - nonResourceURLs: ["/metrics", "/metrics/cadvisor"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: prometheus-dev-binding
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: prometheus-dev-reader
+subjects:
+  - kind: ServiceAccount
+    name: prometheus-dev
+    namespace: dev
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -27,10 +116,41 @@ data:
         static_configs: [{ targets: ["inventory-service:8001"] }]
       - job_name: "ai-agent"
         static_configs: [{ targets: ["ai-agent:8000"] }]
+      - job_name: "kube-state-metrics"
+        static_configs: [{ targets: ["kube-state-metrics:8080"] }]
+      - job_name: "kubernetes-nodes-cadvisor"
+        scheme: https
+        tls_config:
+          ca_file: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+          insecure_skip_verify: true
+        bearer_token_file: /var/run/secrets/kubernetes.io/serviceaccount/token
+        kubernetes_sd_configs:
+          - role: node
+        relabel_configs:
+          - action: labelmap
+            regex: __meta_kubernetes_node_label_(.+)
+          - target_label: __address__
+            replacement: kubernetes.default.svc:443
+          - source_labels: [__meta_kubernetes_node_name]
+            regex: (.+)
+            target_label: __metrics_path__
+            replacement: /api/v1/nodes/${1}/proxy/metrics/cadvisor
   alert_rules.yml: |
     groups:
       - name: kubesentinel.dev.alerts
         rules:
+          - alert: CrashLoopBackOff
+            expr: max_over_time(kube_pod_container_status_waiting_reason{reason="CrashLoopBackOff",namespace="dev"}[5m]) == 1
+            for: 20s
+            labels: { severity: critical, namespace: dev }
+            annotations:
+              summary: "Pod {{ $labels.pod }} is in CrashLoopBackOff in dev"
+          - alert: OOMKilled
+            expr: max_over_time(kube_pod_container_status_last_terminated_reason{reason="OOMKilled",namespace="dev"}[5m]) == 1
+            for: 15s
+            labels: { severity: critical, namespace: dev }
+            annotations:
+              summary: "Container {{ $labels.container }} in {{ $labels.pod }} was OOMKilled"
           - alert: ApplicationUnavailable
             expr: up{job=~"frontend|user-service|order-service|inventory-service"} == 0
             for: 30s
@@ -39,10 +159,16 @@ data:
               summary: "Service {{ $labels.job }} is unreachable in dev"
           - alert: HighAPILatency
             expr: histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket[2m])) by (le, service)) > 1.0
-            for: 45s
+            for: 30s
             labels: { severity: warning, namespace: dev }
             annotations:
               summary: "High p95 latency (>1.0s) on {{ $labels.service }}"
+          - alert: High5xxErrorRate
+            expr: sum(rate(http_requests_total{status=~"5.."}[1m])) by (service) > 0.1
+            for: 30s
+            labels: { severity: critical, namespace: dev }
+            annotations:
+              summary: "Elevated 5xx error rate on {{ $labels.service }}"
           - alert: ChaosFaultActive
             expr: inventory_chaos_active > 0
             for: 15s
@@ -61,6 +187,7 @@ spec:
   template:
     metadata: { labels: { app: prometheus } }
     spec:
+      serviceAccountName: prometheus-dev
       containers:
         - name: prometheus
           image: prom/prometheus:v2.55.1
@@ -69,7 +196,7 @@ spec:
             - { name: cfg, mountPath: /etc/prometheus }
           resources:
             requests: { cpu: "100m", memory: "256Mi" }
-            limits: { cpu: "300m", memory: "512Mi" }
+            limits: { cpu: "350m", memory: "640Mi" }
       volumes:
         - name: cfg
           configMap: { name: prometheus-config }
@@ -142,10 +269,160 @@ data:
     apiVersion: 1
     datasources:
       - name: Prometheus
+        uid: prometheus
         type: prometheus
         access: proxy
         url: http://prometheus:9090
         isDefault: true
+        editable: true
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboard-provider
+data:
+  provider.yml: |
+    apiVersion: 1
+    providers:
+      - name: KubeSentinel
+        orgId: 1
+        folder: KubeSentinel AI
+        type: file
+        disableDeletion: false
+        updateIntervalSeconds: 30
+        options:
+          path: /var/lib/grafana/dashboards
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboard-kubesentinel
+data:
+  kubesentinel-overview.json: |
+    {
+      "annotations": {
+        "list": [
+          {
+            "builtIn": 1,
+            "datasource": { "type": "grafana", "uid": "-- Grafana --" },
+            "enable": true,
+            "hide": true,
+            "iconColor": "rgba(0, 211, 255, 1)",
+            "name": "Annotations & Alerts",
+            "type": "dashboard"
+          },
+          {
+            "datasource": { "type": "prometheus", "uid": "prometheus" },
+            "enable": true,
+            "expr": "changes(kubesentinel_incidents_detected_total[1m]) > 0",
+            "iconColor": "#ef4444",
+            "name": "KubeSentinel Incidents",
+            "step": "15s",
+            "titleFormat": "Incident: {{alert_name}}"
+          }
+        ]
+      },
+      "editable": true,
+      "fiscalYearStartMonth": 0,
+      "graphTooltip": 1,
+      "panels": [
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "fieldConfig": {
+            "defaults": {
+              "mappings": [
+                { "options": { "0": { "color": "red", "text": "DOWN" }, "1": { "color": "green", "text": "UP" } }, "type": "value" }
+              ],
+              "thresholds": { "mode": "absolute", "steps": [{ "color": "red", "value": null }, { "color": "green", "value": 1 }] }
+            }
+          },
+          "gridPos": { "h": 6, "w": 8, "x": 0, "y": 0 },
+          "id": 1,
+          "options": { "colorMode": "background", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"] } },
+          "targets": [{ "expr": "up{job=~\"frontend|user-service|order-service|inventory-service|ai-agent\"}", "legendFormat": "{{job}}" }],
+          "title": "Application Availability",
+          "type": "stat"
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "fieldConfig": { "defaults": { "unit": "reqps" } },
+          "gridPos": { "h": 6, "w": 8, "x": 8, "y": 0 },
+          "id": 2,
+          "targets": [{ "expr": "sum(rate(http_requests_total[1m])) by (service)", "legendFormat": "{{service}}" }],
+          "title": "HTTP Request Rate",
+          "type": "timeseries"
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "fieldConfig": { "defaults": { "unit": "reqps" } },
+          "gridPos": { "h": 6, "w": 8, "x": 16, "y": 0 },
+          "id": 3,
+          "targets": [{ "expr": "sum(rate(http_requests_total{status=~\"5..\"}[1m])) by (service)", "legendFormat": "{{service}} 5xx" }],
+          "title": "HTTP 5xx Error Rate",
+          "type": "timeseries"
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "fieldConfig": { "defaults": { "unit": "s" } },
+          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 6 },
+          "id": 4,
+          "targets": [{ "expr": "histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket[2m])) by (le, service))", "legendFormat": "{{service}} p95" }],
+          "title": "p95 Request Latency",
+          "type": "timeseries"
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "fieldConfig": { "defaults": { "unit": "short" } },
+          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 6 },
+          "id": 5,
+          "targets": [
+            { "expr": "sum(rate(container_cpu_usage_seconds_total{namespace=\"dev\",container!=\"\"}[2m])) by (pod)", "legendFormat": "{{pod}}" },
+            { "expr": "sum(rate(process_cpu_seconds_total[2m])) by (job)", "legendFormat": "proc:{{job}}" }
+          ],
+          "title": "CPU Utilization (Cores)",
+          "type": "timeseries"
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "fieldConfig": { "defaults": { "unit": "bytes" } },
+          "gridPos": { "h": 8, "w": 10, "x": 0, "y": 14 },
+          "id": 6,
+          "targets": [
+            { "expr": "sum(container_memory_working_set_bytes{namespace=\"dev\",container!=\"\"}) by (pod)", "legendFormat": "{{pod}}" },
+            { "expr": "sum(process_resident_memory_bytes) by (job)", "legendFormat": "proc:{{job}}" }
+          ],
+          "title": "Memory Utilization",
+          "type": "timeseries"
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "fieldConfig": { "defaults": { "unit": "short" } },
+          "gridPos": { "h": 8, "w": 7, "x": 10, "y": 14 },
+          "id": 7,
+          "targets": [{ "expr": "sum(kube_pod_container_status_restarts_total{namespace=\"dev\"}) by (pod)", "legendFormat": "{{pod}}" }],
+          "title": "Container Restarts (dev)",
+          "type": "timeseries"
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "fieldConfig": { "defaults": { "unit": "short" } },
+          "gridPos": { "h": 8, "w": 7, "x": 17, "y": 14 },
+          "id": 8,
+          "targets": [
+            { "expr": "kube_horizontalpodautoscaler_status_desired_replicas{namespace=\"dev\"}", "legendFormat": "{{horizontalpodautoscaler}} desired" },
+            { "expr": "kube_horizontalpodautoscaler_status_current_replicas{namespace=\"dev\"}", "legendFormat": "{{horizontalpodautoscaler}} current" }
+          ],
+          "title": "HPA Desired vs Current Replicas",
+          "type": "timeseries"
+        }
+      ],
+      "refresh": "10s",
+      "schemaVersion": 39,
+      "tags": ["kubesentinel", "sre", "kubernetes"],
+      "time": { "from": "now-1h", "to": "now" },
+      "title": "KubeSentinel AI: Kubernetes Operations Overview",
+      "uid": "kubesentinel-ops-overview"
+    }
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -165,14 +442,21 @@ spec:
           env:
             - { name: GF_SECURITY_ADMIN_USER, value: "admin" }
             - { name: GF_SECURITY_ADMIN_PASSWORD, value: "kubesentinel" }
+            - { name: GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH, value: "/var/lib/grafana/dashboards/kubesentinel-overview.json" }
           volumeMounts:
             - { name: ds, mountPath: /etc/grafana/provisioning/datasources }
+            - { name: dash-prov, mountPath: /etc/grafana/provisioning/dashboards }
+            - { name: dash-json, mountPath: /var/lib/grafana/dashboards }
           resources:
             requests: { cpu: "100m", memory: "192Mi" }
             limits: { cpu: "300m", memory: "384Mi" }
       volumes:
         - name: ds
           configMap: { name: grafana-datasources }
+        - name: dash-prov
+          configMap: { name: grafana-dashboard-provider }
+        - name: dash-json
+          configMap: { name: grafana-dashboard-kubesentinel }
 ---
 apiVersion: v1
 kind: Service

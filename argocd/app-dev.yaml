@@ -6,7 +6,7 @@ metadata:
 spec:
   project: kubesentinel
   source:
-    repoURL: https://github.com/YOUR_ORG/kubesentinel-ai.git
+    repoURL: https://github.com/IshikaNadar/KubeSentinel-AI.git
     targetRevision: main
     path: kubernetes/overlays/dev
   destination:

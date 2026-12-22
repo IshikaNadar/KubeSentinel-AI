@@ -29,21 +29,23 @@ def main() -> int:
     )
     parser.add_argument("--agent-url", default="http://localhost:8000")
     parser.add_argument("--inventory-url", default="http://localhost:8001")
+    parser.add_argument("--namespace", default="dev")
+    parser.add_argument("--workload", default="inventory-service")
     args = parser.parse_args()
 
     try:
         if args.demo == "self-healing":
-            print("[Demo 1] Simulating CrashLoopBackOff incident on inventory-service...")
-            res = post_json(f"{args.agent_url}/api/incidents/simulate", {"alert_type": "CrashLoopBackOff"})
+            print("[Demo 1] Triggering CrashLoopBackOff investigation on dev/inventory-service...")
+            res = post_json(f"{args.agent_url}/api/incidents/simulate", {"alert_type": "CrashLoopBackOff", "namespace": args.namespace, "workload": args.workload})
             print(json.dumps(res, indent=2))
         elif args.demo == "oom":
-            print("[Demo 2] Simulating OOMKilled container termination investigation...")
-            res = post_json(f"{args.agent_url}/api/incidents/simulate", {"alert_type": "OOMKilled"})
+            print("[Demo 2] Triggering OOMKilled investigation...")
+            res = post_json(f"{args.agent_url}/api/incidents/simulate", {"alert_type": "OOMKilled", "namespace": args.namespace, "workload": args.workload})
             print(json.dumps(res, indent=2))
         elif args.demo == "latency":
             print("[Demo 3] Injecting 1500ms latency into inventory-service & triggering AI RCA...")
             post_json(f"{args.inventory_url}/api/chaos/latency", {"latency_ms": 1500, "force_500": False})
-            res = post_json(f"{args.agent_url}/api/incidents/simulate", {"alert_type": "HighAPILatency"})
+            res = post_json(f"{args.agent_url}/api/incidents/simulate", {"alert_type": "HighAPILatency", "namespace": args.namespace, "workload": args.workload})
             print(json.dumps(res, indent=2))
         elif args.demo == "load-hpa":
             print("[Demo 4] Triggering 20s CPU spike on inventory-service to trigger Kubernetes HPA...")

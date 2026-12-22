@@ -1,77 +1,120 @@
 {
-  "annotations": { "list": [] },
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": { "type": "grafana", "uid": "-- Grafana --" },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      },
+      {
+        "datasource": { "type": "prometheus", "uid": "prometheus" },
+        "enable": true,
+        "expr": "changes(kubesentinel_incidents_detected_total[1m]) > 0",
+        "iconColor": "#ef4444",
+        "name": "KubeSentinel Incidents",
+        "step": "15s",
+        "titleFormat": "Incident: {{alert_name}}"
+      }
+    ]
+  },
   "editable": true,
   "fiscalYearStartMonth": 0,
-  "graphTooltip": 0,
+  "graphTooltip": 1,
   "id": null,
   "links": [],
   "panels": [
     {
-      "datasource": { "type": "prometheus", "uid": "PBFA97CFB590B2093" },
-      "fieldConfig": { "defaults": { "unit": "reqps" } },
-      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            { "options": { "0": { "color": "red", "text": "DOWN" }, "1": { "color": "green", "text": "UP" } }, "type": "value" }
+          ],
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "red", "value": null }, { "color": "green", "value": 1 }] }
+        }
+      },
+      "gridPos": { "h": 6, "w": 8, "x": 0, "y": 0 },
       "id": 1,
-      "targets": [
-        {
-          "expr": "sum(rate(http_requests_total[1m])) by (service)",
-          "legendFormat": "{{service}}"
-        }
-      ],
-      "title": "Microservices Request Rate (req/s)",
-      "type": "timeseries"
+      "options": { "colorMode": "background", "graphMode": "none", "reduceOptions": { "calcs": ["lastNotNull"] } },
+      "targets": [{ "expr": "up{job=~\"frontend|user-service|order-service|inventory-service|ai-agent\"}", "legendFormat": "{{job}}" }],
+      "title": "Application Availability",
+      "type": "stat"
     },
     {
-      "datasource": { "type": "prometheus", "uid": "PBFA97CFB590B2093" },
-      "fieldConfig": { "defaults": { "unit": "s" } },
-      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "reqps" } },
+      "gridPos": { "h": 6, "w": 8, "x": 8, "y": 0 },
       "id": 2,
-      "targets": [
-        {
-          "expr": "histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket[2m])) by (le, service))",
-          "legendFormat": "{{service}} p95"
-        }
-      ],
-      "title": "p95 API Latency by Microservice",
+      "targets": [{ "expr": "sum(rate(http_requests_total[1m])) by (service)", "legendFormat": "{{service}}" }],
+      "title": "HTTP Request Rate",
       "type": "timeseries"
     },
     {
-      "datasource": { "type": "prometheus", "uid": "PBFA97CFB590B2093" },
-      "gridPos": { "h": 6, "w": 8, "x": 0, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "reqps", "color": { "mode": "palette-classic" } } },
+      "gridPos": { "h": 6, "w": 8, "x": 16, "y": 0 },
       "id": 3,
-      "targets": [
-        {
-          "expr": "sum(kubesentinel_incidents_detected_total)",
-          "legendFormat": "Detected"
-        }
-      ],
-      "title": "AI SRE Incidents Detected",
-      "type": "stat"
+      "targets": [{ "expr": "sum(rate(http_requests_total{status=~\"5..\"}[1m])) by (service)", "legendFormat": "{{service}} 5xx" }],
+      "title": "HTTP 5xx Error Rate",
+      "type": "timeseries"
     },
     {
-      "datasource": { "type": "prometheus", "uid": "PBFA97CFB590B2093" },
-      "gridPos": { "h": 6, "w": 8, "x": 8, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "s" } },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 6 },
       "id": 4,
-      "targets": [
-        {
-          "expr": "sum(kubesentinel_incidents_resolved_total)",
-          "legendFormat": "Resolved"
-        }
-      ],
-      "title": "Verified Recoveries",
-      "type": "stat"
+      "targets": [{ "expr": "histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket[2m])) by (le, service))", "legendFormat": "{{service}} p95" }],
+      "title": "p95 Request Latency",
+      "type": "timeseries"
     },
     {
-      "datasource": { "type": "prometheus", "uid": "PBFA97CFB590B2093" },
-      "gridPos": { "h": 6, "w": 8, "x": 16, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "short" } },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 6 },
       "id": 5,
       "targets": [
-        {
-          "expr": "sum(kubesentinel_pending_approvals)",
-          "legendFormat": "Pending"
-        }
+        { "expr": "sum(rate(container_cpu_usage_seconds_total{namespace=\"dev\",container!=\"\"}[2m])) by (pod)", "legendFormat": "{{pod}}" },
+        { "expr": "sum(rate(process_cpu_seconds_total[2m])) by (job)", "legendFormat": "proc:{{job}}" }
       ],
-      "title": "Pending Human Approvals",
-      "type": "stat"
+      "title": "CPU Utilization (Cores)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "bytes" } },
+      "gridPos": { "h": 8, "w": 10, "x": 0, "y": 14 },
+      "id": 6,
+      "targets": [
+        { "expr": "sum(container_memory_working_set_bytes{namespace=\"dev\",container!=\"\"}) by (pod)", "legendFormat": "{{pod}}" },
+        { "expr": "sum(process_resident_memory_bytes) by (job)", "legendFormat": "proc:{{job}}" }
+      ],
+      "title": "Memory Utilization",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "short" } },
+      "gridPos": { "h": 8, "w": 7, "x": 10, "y": 14 },
+      "id": 7,
+      "targets": [{ "expr": "sum(kube_pod_container_status_restarts_total{namespace=\"dev\"}) by (pod)", "legendFormat": "{{pod}}" }],
+      "title": "Container Restarts (dev)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "short" } },
+      "gridPos": { "h": 8, "w": 7, "x": 17, "y": 14 },
+      "id": 8,
+      "targets": [
+        { "expr": "kube_horizontalpodautoscaler_status_desired_replicas{namespace=\"dev\"}", "legendFormat": "{{horizontalpodautoscaler}} desired" },
+        { "expr": "kube_horizontalpodautoscaler_status_current_replicas{namespace=\"dev\"}", "legendFormat": "{{horizontalpodautoscaler}} current" }
+      ],
+      "title": "HPA Desired vs Current Replicas",
+      "type": "timeseries"
     }
   ],
   "refresh": "10s",
@@ -79,6 +122,6 @@
   "tags": ["kubesentinel", "sre", "kubernetes"],
   "templating": { "list": [] },
   "time": { "from": "now-1h", "to": "now" },
-  "title": "KubeSentinel AI — SRE & Workload Observability",
-  "uid": "kubesentinel-overview"
+  "title": "KubeSentinel AI: Kubernetes Operations Overview",
+  "uid": "kubesentinel-ops-overview"
 }

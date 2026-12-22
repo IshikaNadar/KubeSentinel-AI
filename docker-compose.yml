@@ -77,10 +77,16 @@ services:
     environment:
       GCP_PROJECT_ID: ${GCP_PROJECT_ID:-}
       GCP_REGION: ${GCP_REGION:-asia-south2}
-      VERTEX_AI_LOCATION: ${VERTEX_AI_LOCATION:-asia-south1}
+      VERTEX_AI_LOCATION: ${VERTEX_AI_LOCATION:-us-central1}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.0-flash}
+      DEFAULT_NAMESPACE: ${DEFAULT_NAMESPACE:-dev}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: ${POSTGRES_DB:-kubesentinel}
+      POSTGRES_USER: ${POSTGRES_USER:-kubesentinel}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-kubesentinel_dev_pass}
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}
-      GITHUB_REPO: ${GITHUB_REPO:-your-org/kubesentinel-ai}
+      GITHUB_REPO: ${GITHUB_REPO:-IshikaNadar/KubeSentinel-AI}
       PROMETHEUS_URL: http://prometheus:9090
       INVENTORY_SERVICE_URL: http://inventory-service:8001
       ORDER_SERVICE_URL: http://order-service:3002
@@ -90,6 +96,8 @@ services:
       ALLOWED_NAMESPACES: ${ALLOWED_NAMESPACES:-dev,prod,default}
     ports:
       - "8000:8000"
+    depends_on:
+      postgres: { condition: service_healthy }
 
   frontend:
     build: ./applications/frontend
