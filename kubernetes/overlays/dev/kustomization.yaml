@@ -4,7 +4,7 @@ namespace: dev
 
 resources:
   - ../../base
-  - ../../monitoring/dev-monitoring.yaml
+  - ../../monitoring
 
 images:
   - name: kubesentinel/frontend
